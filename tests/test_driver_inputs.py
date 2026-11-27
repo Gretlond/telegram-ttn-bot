@@ -378,6 +378,20 @@ def test_edit_trailer_denied_for_tipper(bot_calls, summary_module):
     assert bot_calls.answers[-1][0][1] == "Для самосвала прицеп не выбирается."
 
 
+def test_repeat_tipper_clears_old_trailer(bot_calls, start_module, monkeypatch):
+    uid = 120
+    monkeypatch.setitem(start_module.last_orders, uid, {
+        "car_type": "tipper", "trailer_info": "СТАРЫЙ-ПРИЦЕП",
+        "car_id": "", "cargos": [],
+    })
+    start_module.user_data[uid] = {}
+
+    start_module.repeat_last_order(make_callback(uid, "repeat_last_order"))
+
+    assert start_module.user_data[uid]["trailer_info"] == "-"
+    assert "edit_trailer" not in _callback_data(bot_calls.edits[-1]["reply_markup"])
+
+
 def test_new_trailer_registration_asks_only_for_number(bot_calls):
     import driver_reg
 

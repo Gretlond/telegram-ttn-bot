@@ -87,6 +87,8 @@ def repeat_last_order(call):
         user_data[user_id]['editing'] = True
         if not data.get('car_type') and data.get('car_id') in CARS:
             data['car_type'] = CARS[data['car_id']].get('type', 'tipper')
+        if data.get('car_type') != 'platform':
+            data['trailer_info'] = '-'
         m = get_order_edit_keyboard(data.get('car_type'))
         safe_edit_message_text(chat_id=user_id, message_id=call.message.message_id,
                                text="✏️ Что изменить в повторяемой заявке?",
@@ -144,6 +146,8 @@ def repeat_hist(call):
             user_data[user_id]['car_id'] = cid
             user_data[user_id]['car_type'] = c.get('type', 'tipper')
             break
+    if user_data[user_id].get('car_type') != 'platform':
+        user_data[user_id]['trailer_info'] = '-'
     m = get_order_edit_keyboard(user_data[user_id].get('car_type'))
     safe_edit_message_text(chat_id=user_id, message_id=call.message.message_id,
                            text=f"✏️ Что изменить в заявке от {order['date']}?",
