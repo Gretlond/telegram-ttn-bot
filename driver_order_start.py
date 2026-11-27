@@ -11,6 +11,7 @@ from utils import safe_edit_message_text, delivery_status_ru
 from keyboards import (get_companies_keyboard, get_drivers_keyboard,
                        get_cars_keyboard, get_confirm_car_keyboard,
                        get_date_keyboard, get_trailer_keyboard,
+                       get_order_edit_keyboard,
                        get_loading_keyboard, get_unloading_keyboard,
                        get_cargo_type_keyboard, get_cargo_subcategory_keyboard,
                        get_platform_categories_keyboard)
@@ -81,16 +82,12 @@ def handle_role_driver(call):
 def repeat_last_order(call):
     user_id = call.message.chat.id
     if user_id in last_orders:
-        user_data[user_id] = copy.deepcopy(last_orders[user_id])
+        data = copy.deepcopy(last_orders[user_id])
+        user_data[user_id] = data
         user_data[user_id]['editing'] = True
-        m = types.InlineKeyboardMarkup(row_width=2)
-        m.add(types.InlineKeyboardButton("📄 Путевой", callback_data="edit_waybill"),
-              types.InlineKeyboardButton("📅 Дата", callback_data="edit_date"))
-        m.add(types.InlineKeyboardButton("🚚 Прицеп", callback_data="edit_trailer"),
-              types.InlineKeyboardButton("📍 Погрузка", callback_data="edit_loading"))
-        m.add(types.InlineKeyboardButton("🏁 Разгрузка", callback_data="edit_unloading"),
-              types.InlineKeyboardButton("📦 Грузы", callback_data="edit_cargos"))
-        m.add(types.InlineKeyboardButton("🔙 Назад", callback_data="back_to_summary"))
+        if not data.get('car_type') and data.get('car_id') in CARS:
+            data['car_type'] = CARS[data['car_id']].get('type', 'tipper')
+        m = get_order_edit_keyboard(data.get('car_type'))
         safe_edit_message_text(chat_id=user_id, message_id=call.message.message_id,
                                text="✏️ Что изменить в повторяемой заявке?",
                                parse_mode='Markdown', reply_markup=m)
@@ -147,14 +144,7 @@ def repeat_hist(call):
             user_data[user_id]['car_id'] = cid
             user_data[user_id]['car_type'] = c.get('type', 'tipper')
             break
-    m = types.InlineKeyboardMarkup(row_width=2)
-    m.add(types.InlineKeyboardButton("📄 Путевой", callback_data="edit_waybill"),
-          types.InlineKeyboardButton("📅 Дата", callback_data="edit_date"))
-    m.add(types.InlineKeyboardButton("🚚 Прицеп", callback_data="edit_trailer"),
-          types.InlineKeyboardButton("📍 Погрузка", callback_data="edit_loading"))
-    m.add(types.InlineKeyboardButton("🏁 Разгрузка", callback_data="edit_unloading"),
-          types.InlineKeyboardButton("📦 Грузы", callback_data="edit_cargos"))
-    m.add(types.InlineKeyboardButton("🔙 Назад", callback_data="back_to_summary"))
+    m = get_order_edit_keyboard(user_data[user_id].get('car_type'))
     safe_edit_message_text(chat_id=user_id, message_id=call.message.message_id,
                            text=f"✏️ Что изменить в заявке от {order['date']}?",
                            parse_mode='Markdown', reply_markup=m)
@@ -217,14 +207,25 @@ def handle_driver_selection(call):
                                reply_markup=get_cars_keyboard())
 
 
+def _proceed_after_car(user_id, message_id, car_text):
+    """Самосвалу прицеп не нужен; выбор прицепа остаётся только для площадки."""
+    if user_data.get(user_id, {}).get('car_type', 'tipper') == 'platform':
+        safe_edit_message_text(chat_id=user_id, message_id=message_id,
+                               text=f"{car_text}\n\nЕсть прицеп?",
+                               reply_markup=get_trailer_keyboard())
+        return
+    user_data[user_id]['trailer_info'] = '-'
+    safe_edit_message_text(chat_id=user_id, message_id=message_id,
+                           text=f"{car_text}\n\nВведите номер путевого листа:")
+    bot.register_next_step_handler_by_chat_id(user_id, get_waybill_number)
+
+
 @bot.callback_query_handler(func=lambda c: c.data == 'confirm_car_yes')
 def handle_confirm_car_yes(call):
     data = user_data.get(call.message.chat.id, {})
-    safe_edit_message_text(chat_id=call.message.chat.id,
-                           message_id=call.message.message_id,
-                           text=f"✅ {data.get('car_model', '-')} "
-                                f"({data.get('car_plate', '-')})\n\nЕсть прицеп?",
-                           reply_markup=get_trailer_keyboard())
+    _proceed_after_car(call.message.chat.id, call.message.message_id,
+                       f"✅ {data.get('car_model', '-')} "
+                       f"({data.get('car_plate', '-')})")
 
 
 @bot.callback_query_handler(func=lambda c: c.data == 'confirm_car_no')
@@ -245,10 +246,9 @@ def handle_car_selection(call):
     user_data[user_id]['car_model'] = CARS[car_id]['model']
     user_data[user_id]['car_plate'] = CARS[car_id]['plate']
     user_data[user_id]['car_type'] = CARS[car_id].get('type', 'tipper')
-    safe_edit_message_text(chat_id=user_id, message_id=call.message.message_id,
-                           text=f"✅ {CARS[car_id]['model']} ({CARS[car_id]['plate']})\n"
-                                f"👤 {user_data[user_id].get('driver_name', '-')}\n\nЕсть прицеп?",
-                           reply_markup=get_trailer_keyboard())
+    _proceed_after_car(user_id, call.message.message_id,
+                       f"✅ {CARS[car_id]['model']} ({CARS[car_id]['plate']})\n"
+                       f"👤 {user_data[user_id].get('driver_name', '-')}")
 
 
 @bot.callback_query_handler(func=lambda c: c.data == 'trailer_none')
@@ -265,6 +265,9 @@ def handle_trailer_none(call):
 @bot.callback_query_handler(func=lambda c: c.data.startswith('select_trailer_'))
 def handle_trailer_selection(call):
     user_id = call.message.chat.id
+    if user_data.get(user_id, {}).get('car_type', 'tipper') != 'platform':
+        bot.answer_callback_query(call.id, "Для самосвала прицеп не выбирается.")
+        return
     tr_id = call.data.replace('select_trailer_', '')
     if tr_id not in TRAILERS:
         bot.answer_callback_query(call.id, "Ошибка"); return

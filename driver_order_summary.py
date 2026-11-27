@@ -14,6 +14,7 @@ from utils import (safe_edit_message_text, strip_driver_prefix,
                    calculate_total_places_text_master,
                    calculate_vat_totals, amount_to_words_parts)
 from keyboards import (get_date_keyboard, get_trailer_keyboard,
+                       get_order_edit_keyboard,
                        get_loading_keyboard, get_unloading_keyboard)
 from database import CARS, UNITS
 from word_filler import fill_documents
@@ -294,14 +295,7 @@ def confirm_order(call):
 def edit_order(call):
     user_id = call.message.chat.id
     user_data[user_id]['editing'] = True
-    m = types.InlineKeyboardMarkup(row_width=2)
-    m.add(types.InlineKeyboardButton("📄 Путевой", callback_data="edit_waybill"),
-          types.InlineKeyboardButton("📅 Дата", callback_data="edit_date"))
-    m.add(types.InlineKeyboardButton("🚚 Прицеп", callback_data="edit_trailer"),
-          types.InlineKeyboardButton("📍 Погрузка", callback_data="edit_loading"))
-    m.add(types.InlineKeyboardButton("🏁 Разгрузка", callback_data="edit_unloading"),
-          types.InlineKeyboardButton("📦 Грузы", callback_data="edit_cargos"))
-    m.add(types.InlineKeyboardButton("🔙 Назад", callback_data="back_to_summary"))
+    m = get_order_edit_keyboard(user_data[user_id].get('car_type'))
     safe_edit_message_text(chat_id=user_id, message_id=call.message.message_id,
                            text="✏️ Что изменить?",
                            parse_mode='Markdown', reply_markup=m)
@@ -529,7 +523,11 @@ def edit_date(call):
 
 @bot.callback_query_handler(func=lambda c: c.data == 'edit_trailer')
 def edit_trailer(call):
-    safe_edit_message_text(chat_id=call.message.chat.id,
+    user_id = call.message.chat.id
+    if user_data.get(user_id, {}).get('car_type', 'tipper') != 'platform':
+        bot.answer_callback_query(call.id, "Для самосвала прицеп не выбирается.")
+        return
+    safe_edit_message_text(chat_id=user_id,
                            message_id=call.message.message_id,
                            text="🚚 Прицеп:", reply_markup=get_trailer_keyboard())
 

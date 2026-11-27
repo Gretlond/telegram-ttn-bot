@@ -113,6 +113,22 @@ def get_trailer_keyboard():
     m.add(types.InlineKeyboardButton("⬅️ Назад", callback_data="back_cars"))
     return m
 
+
+def get_order_edit_keyboard(car_type=None):
+    """Меню редактирования заявки. Прицеп доступен только площадке (тралу)."""
+    m = types.InlineKeyboardMarkup(row_width=2)
+    m.add(types.InlineKeyboardButton("📄 Путевой", callback_data="edit_waybill"),
+          types.InlineKeyboardButton("📅 Дата", callback_data="edit_date"))
+    if car_type == 'platform':
+        m.add(types.InlineKeyboardButton("🚚 Прицеп", callback_data="edit_trailer"),
+              types.InlineKeyboardButton("📍 Погрузка", callback_data="edit_loading"))
+    else:
+        m.add(types.InlineKeyboardButton("📍 Погрузка", callback_data="edit_loading"))
+    m.add(types.InlineKeyboardButton("🏁 Разгрузка", callback_data="edit_unloading"),
+          types.InlineKeyboardButton("📦 Грузы", callback_data="edit_cargos"))
+    m.add(types.InlineKeyboardButton("🔙 Назад", callback_data="back_to_summary"))
+    return m
+
 def get_loading_keyboard():
     m = types.InlineKeyboardMarkup(row_width=1)
     for loc_id, loc_info in LOCATIONS.items():

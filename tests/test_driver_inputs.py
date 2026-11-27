@@ -286,7 +286,7 @@ def test_trailer_selection_saves_only_number(bot_calls, start_module):
 
     uid = 112
     tr_id, trailer = next(iter(TRAILERS.items()))
-    start_module.user_data[uid] = {}
+    start_module.user_data[uid] = {"car_type": "platform"}
 
     start_module.handle_trailer_selection(
         make_callback(uid, f"select_trailer_{tr_id}")
@@ -296,6 +296,86 @@ def test_trailer_selection_saves_only_number(bot_calls, start_module):
     assert trailer["plate"] in bot_calls.edits[-1]["text"]
     assert trailer["model"] not in bot_calls.edits[-1]["text"]
     assert bot_calls.by_chat[-1] == (uid, start_module.get_waybill_number)
+
+
+def _callback_data(markup):
+    assert markup is not None
+    return [button.callback_data for row in markup.keyboard for button in row]
+
+
+def test_tipper_car_skips_trailer_step(bot_calls, start_module, monkeypatch):
+    from database import CARS
+
+    uid = 114
+    monkeypatch.setitem(CARS, "test_tipper", {
+        "model": "Тестовый самосвал", "plate": "Т001ТТ-0",
+        "capacity": 20.0, "type": "tipper",
+    })
+    start_module.user_data[uid] = {"driver_name": "Тестовый водитель"}
+
+    start_module.handle_car_selection(make_callback(uid, "select_car_test_tipper"))
+
+    assert start_module.user_data[uid]["trailer_info"] == "-"
+    assert "путевого" in bot_calls.edits[-1]["text"]
+    assert bot_calls.by_chat[-1] == (uid, start_module.get_waybill_number)
+
+
+def test_confirm_tipper_car_skips_trailer_step(bot_calls, start_module):
+    uid = 115
+    start_module.user_data[uid] = {
+        "car_model": "Тестовый самосвал", "car_plate": "Т001ТТ-0",
+        "car_type": "tipper",
+    }
+
+    start_module.handle_confirm_car_yes(make_callback(uid, "confirm_car_yes"))
+
+    assert start_module.user_data[uid]["trailer_info"] == "-"
+    assert "путевого" in bot_calls.edits[-1]["text"]
+    assert bot_calls.by_chat[-1] == (uid, start_module.get_waybill_number)
+
+
+def test_platform_car_asks_trailer(bot_calls, start_module, monkeypatch):
+    from database import CARS
+
+    uid = 116
+    monkeypatch.setitem(CARS, "test_platform", {
+        "model": "Тестовая площадка", "plate": "Т002ТТ-0",
+        "capacity": 20.0, "type": "platform",
+    })
+    start_module.user_data[uid] = {"driver_name": "Тестовый водитель"}
+
+    start_module.handle_car_selection(make_callback(uid, "select_car_test_platform"))
+
+    assert "Есть прицеп?" in bot_calls.edits[-1]["text"]
+    assert "trailer_none" in _callback_data(bot_calls.edits[-1]["reply_markup"])
+    assert not any(fn is start_module.get_waybill_number for _, fn in bot_calls.by_chat)
+
+
+def test_edit_menu_hides_trailer_for_tipper(bot_calls, summary_module):
+    uid = 117
+    summary_module.user_data[uid] = {"car_type": "tipper"}
+
+    summary_module.edit_order(make_callback(uid, "edit_order"))
+
+    assert "edit_trailer" not in _callback_data(bot_calls.edits[-1]["reply_markup"])
+
+
+def test_edit_menu_shows_trailer_for_platform(bot_calls, summary_module):
+    uid = 118
+    summary_module.user_data[uid] = {"car_type": "platform"}
+
+    summary_module.edit_order(make_callback(uid, "edit_order"))
+
+    assert "edit_trailer" in _callback_data(bot_calls.edits[-1]["reply_markup"])
+
+
+def test_edit_trailer_denied_for_tipper(bot_calls, summary_module):
+    uid = 119
+    summary_module.user_data[uid] = {"car_type": "tipper"}
+
+    summary_module.edit_trailer(make_callback(uid, "edit_trailer"))
+
+    assert bot_calls.answers[-1][0][1] == "Для самосвала прицеп не выбирается."
 
 
 def test_new_trailer_registration_asks_only_for_number(bot_calls):
