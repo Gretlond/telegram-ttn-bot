@@ -153,14 +153,20 @@ def render_current_registry(user_id, message_id=None):
     if not batch:
         m = types.InlineKeyboardMarkup(row_width=1)
         m.add(types.InlineKeyboardButton(
-            "📝 Начать пачку с ручной накладной",
+            "📝 Начать пачку с ручной накладной сверху",
             callback_data="master_registry_start_manual"))
+        m.add(types.InlineKeyboardButton(
+            "📝 Начать пачку с ручной накладной в конце",
+            callback_data="master_registry_start_manual_end"))
         m.add(types.InlineKeyboardButton("⬅️ Назад", callback_data="master_back"))
         text = ("📦 *Текущая пачка*\n\n"
                 "_Пачка ещё не открыта._\n\n"
-                "Можно начать пачку с ручной накладной: она займёт строку 25, "
-                "а её номер станет номером сверху пачки. Следующие "
-                "распечатанные заявки пойдут со строки 24.")
+                "Можно начать пачку с ручной накладной:\n"
+                "• *сверху* — введите номер, с которого начинаете печать "
+                "сверху пачки;\n"
+                "• *в конце* — введите номер, с которого начинаете печать "
+                "с конца пачки. Он займёт строку 25, а следующие пойдут "
+                "24, 23 и далее.")
         if message_id:
             safe_edit_message_text(chat_id=user_id, message_id=message_id, text=text,
                                    parse_mode='Markdown', reply_markup=m)
@@ -171,8 +177,11 @@ def render_current_registry(user_id, message_id=None):
     orders = orders_db.get_batch_orders(batch['id'])
     manual = orders_db.get_manual_registry(user_id, batch['id'])
 
+    last_number = orders_db.compute_ttn_number(
+        batch['start_number'], -(orders_db.BATCH_SIZE - 1))
     text = (f"📦 *Текущая пачка №{batch['id']}*\n\n"
-            f"Номер сверху: `{batch['start_number']}`\n"
+            f"Первый номер (стр. 25): `{batch['start_number']}`\n"
+            f"Последний номер (стр. 1): `{last_number}`\n"
             f"Заполнено: *{len(orders) + len(manual)}* / {orders_db.BATCH_SIZE}\n"
             f"Открыта: {batch['started_at']}\n\n")
 
@@ -233,6 +242,29 @@ def master_registry_start_manual(call):
         "Шаг 1 из 5. Введите *номер накладной*, которая лежит сверху пачки.\n"
         "Она займёт строку 25, а её номер станет номером сверху пачки.\n\n"
         "Например: `0217975`\n\n_Отмена: /cancel_",
+        parse_mode='Markdown')
+
+
+@bot.callback_query_handler(func=lambda c: c.data == 'master_registry_start_manual_end')
+def master_registry_start_manual_end(call):
+    user_id = call.message.chat.id
+    if orders_db.get_active_batch(user_id):
+        bot.answer_callback_query(call.id, "Пачка уже открыта.")
+        render_current_registry(user_id, call.message.message_id)
+        return
+    master_edit_state[user_id] = {
+        'action': 'manual_reg', 'step': 'ttn', 'start_batch': True,
+        'position': 'end',
+    }
+    bot.answer_callback_query(call.id)
+    bot.send_message(
+        user_id,
+        "📝 *Пачка с ручной накладной в конце*\n\n"
+        "Шаг 1 из 5. Введите *номер накладной в конце пачки* — тот, "
+        "с которого начинаете печать с конца (наибольший).\n"
+        "Он займёт строку 25 и станет первым; следующие пойдут 24, 23 и далее.\n\n"
+        "Например: `0137950` → далее `0137949`, `0137948` … до `0137926`.\n\n"
+        "_Отмена: /cancel_",
         parse_mode='Markdown')
 
 
@@ -318,6 +350,21 @@ def handle_manual_reg(message):
                 return
             if not ttn_text.isdigit():
                 bot.send_message(user_id, "❌ ТТН должен быть числом. Введите снова:")
+                return
+            if st.get('position') == 'end':
+                st['end_number'] = ttn_text
+                st['start_number'] = ttn_text
+                st['ttn_number'] = ttn_text
+                st['target_row'] = orders_db.BATCH_SIZE
+                st['step'] = 'date'
+                next_ttn = orders_db.compute_ttn_number(ttn_text, -1)
+                bot.send_message(
+                    user_id,
+                    f"✅ Накладная №`{ttn_text}` — первая (строка 25).\n"
+                    f"Следующая: №`{next_ttn}` — строка 24.\n\n"
+                    "Шаг 2 из 5. Введите *дату* (ДД.ММ.ГГ, например 20.10.26):\n\n"
+                    "_Отмена: /cancel_",
+                    parse_mode='Markdown')
                 return
             st['start_number'] = ttn_text
             st['ttn_number'] = ttn_text
@@ -413,7 +460,7 @@ def handle_manual_reg(message):
                 'loading_point': st['loading_point'],
                 'driver_name': st['driver_name'],
                 'car_plate': st['car_plate'],
-                'target_row': orders_db.BATCH_SIZE,
+                'target_row': st.get('target_row') or orders_db.BATCH_SIZE,
             }
             try:
                 orders_db.create_batch_with_manual(
@@ -429,12 +476,25 @@ def handle_manual_reg(message):
                 render_current_registry(user_id)
                 return
             master_edit_state.pop(user_id, None)
-            bot.send_message(
-                user_id,
-                f"✅ Пачка открыта с ручной накладной.\n\n"
-                f"📄 ТТН №`{st['ttn_number']}` — строка 25\n"
-                f"Следующая печать начнётся со строки 24.",
-                parse_mode='Markdown')
+            if st.get('position') == 'end':
+                last_ttn = orders_db.compute_ttn_number(
+                    st['start_number'], -(orders_db.BATCH_SIZE - 1))
+                next_ttn = orders_db.compute_ttn_number(
+                    st['start_number'], -1)
+                bot.send_message(
+                    user_id,
+                    f"✅ Пачка открыта с ручной накладной в конце.\n\n"
+                    f"📄 Первая: ТТН №`{st['ttn_number']}` — строка 25\n"
+                    f"Последняя: ТТН №`{last_ttn}` — строка 1\n"
+                    f"Следующая печать: №`{next_ttn}` — строка 24.",
+                    parse_mode='Markdown')
+            else:
+                bot.send_message(
+                    user_id,
+                    f"✅ Пачка открыта с ручной накладной.\n\n"
+                    f"📄 ТТН №`{st['ttn_number']}` — строка 25\n"
+                    f"Следующая печать начнётся со строки 24.",
+                    parse_mode='Markdown')
             render_current_registry(user_id)
             return
         batch_id = st.get('batch_id')
