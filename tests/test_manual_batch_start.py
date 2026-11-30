@@ -89,9 +89,9 @@ def test_no_batch_screen_suggests_manual_start(monkeypatch):
         for button in row
     ]
     assert 'master_registry_start_manual' in callbacks
-    assert 'master_registry_start_manual_end' in callbacks
+    assert 'master_registry_open_batch' in callbacks
     assert any('Начать пачку с ручной накладной' in label for label in labels)
-    assert any('в конце' in label for label in labels)
+    assert any('Открыть пачку' in label for label in labels)
 
 
 def test_start_manual_batch_flow_creates_batch(monkeypatch):
@@ -148,7 +148,7 @@ def test_start_manual_batch_flow_creates_batch(monkeypatch):
     assert any('строка 25' in str(args[1]) for args, _ in sent)
 
 
-def test_start_manual_batch_end_flow_creates_batch(monkeypatch):
+def test_open_batch_flow_creates_empty_batch(monkeypatch):
     import registry
 
     user_id = 100
@@ -164,44 +164,91 @@ def test_start_manual_batch_end_flow_creates_batch(monkeypatch):
     monkeypatch.setattr(registry, 'render_current_registry',
                         lambda *args, **kwargs: None)
 
-    def fake_create(master_id, start_number, entry):
-        created.update(
-            master_id=master_id, start_number=start_number, entry=entry)
-        return 42, 7
+    def fake_create(master_id, start_number):
+        created.update(master_id=master_id, start_number=start_number)
+        return 42
 
-    monkeypatch.setattr(
-        registry.orders_db, 'create_batch_with_manual', fake_create)
+    monkeypatch.setattr(registry.orders_db, 'create_batch', fake_create)
 
     call = SimpleNamespace(
-        id='callback-2',
+        id='callback-open',
         message=SimpleNamespace(
             chat=SimpleNamespace(id=user_id), message_id=5))
 
-    registry.master_registry_start_manual_end(call)
+    registry.master_registry_open_batch(call)
 
-    assert registry.master_edit_state[user_id]['start_batch'] is True
-    assert registry.master_edit_state[user_id]['position'] == 'end'
-    assert registry.master_edit_state[user_id]['step'] == 'ttn'
+    assert registry.master_edit_state[user_id]['action'] == 'open_batch'
 
-    for text in ('0137950', '22.10.26', 'Склад', 'Петров П.П.', '7777 AB'):
-        registry.handle_manual_reg(SimpleNamespace(
-            chat=SimpleNamespace(id=user_id), text=text))
+    registry.handle_open_batch(SimpleNamespace(
+        chat=SimpleNamespace(id=user_id), text='0217975'))
 
-    assert created == {
-        'master_id': user_id,
-        'start_number': '0137950',
-        'entry': {
-            'ttn_number': '0137950',
-            'date': '22.10.26',
-            'loading_point': 'Склад',
-            'driver_name': 'Петров П.П.',
-            'car_plate': '7777 AB',
-            'target_row': 25,
-        },
-    }
+    assert created == {'master_id': user_id, 'start_number': '0217975'}
     assert user_id not in registry.master_edit_state
-    assert any('0137949' in str(args[1]) for args, _ in sent)
-    assert any('0137926' in str(args[1]) for args, _ in sent)
+    assert any('0217975' in str(args[1]) for args, _ in sent)
+
+
+def test_open_batch_requires_numeric_number(monkeypatch):
+    import registry
+
+    user_id = 100
+    registry.master_edit_state.clear()
+    registry.master_edit_state[user_id] = {'action': 'open_batch'}
+    created = []
+    monkeypatch.setattr(registry.orders_db, 'get_active_batch', lambda uid: None)
+    monkeypatch.setattr(registry.bot, 'send_message', lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        registry.orders_db, 'create_batch',
+        lambda *args, **kwargs: created.append(args))
+
+    registry.handle_open_batch(SimpleNamespace(
+        chat=SimpleNamespace(id=user_id), text='ABC'))
+
+    assert created == []
+    assert registry.master_edit_state[user_id]['action'] == 'open_batch'
+
+
+def test_open_batch_cancelled(monkeypatch):
+    import registry
+
+    user_id = 100
+    registry.master_edit_state.clear()
+    registry.master_edit_state[user_id] = {'action': 'open_batch'}
+    rendered = []
+    monkeypatch.setattr(registry.bot, 'send_message', lambda *args, **kwargs: None)
+    monkeypatch.setattr(registry, 'render_current_registry',
+                        lambda *args, **kwargs: rendered.append(args))
+
+    registry.handle_open_batch(SimpleNamespace(
+        chat=SimpleNamespace(id=user_id), text='/cancel'))
+
+    assert user_id not in registry.master_edit_state
+    assert rendered
+
+
+def test_open_batch_cancels_if_batch_appeared(monkeypatch):
+    import registry
+
+    user_id = 100
+    registry.master_edit_state.clear()
+    registry.master_edit_state[user_id] = {'action': 'open_batch'}
+    created = []
+    rendered = []
+    monkeypatch.setattr(
+        registry.orders_db, 'get_active_batch',
+        lambda uid: {'id': 99, 'start_number': '0218000', 'counter': 0})
+    monkeypatch.setattr(registry.bot, 'send_message', lambda *args, **kwargs: None)
+    monkeypatch.setattr(registry, 'render_current_registry',
+                        lambda *args, **kwargs: rendered.append(args))
+    monkeypatch.setattr(
+        registry.orders_db, 'create_batch',
+        lambda *args, **kwargs: created.append(args))
+
+    registry.handle_open_batch(SimpleNamespace(
+        chat=SimpleNamespace(id=user_id), text='0217975'))
+
+    assert created == []
+    assert user_id not in registry.master_edit_state
+    assert rendered
 
 
 def test_start_manual_batch_requires_numeric_number(monkeypatch):
