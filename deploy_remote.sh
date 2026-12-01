@@ -3,7 +3,7 @@
 set -euo pipefail
 
 TARGET_COMMIT="${1:?usage: deploy_remote.sh <commit> [app_dir] [service] [branch]}"
-APP_DIR="${2:-TTN_REMOTE_PATH}"
+APP_DIR="${2:-$TTN_REMOTE_PATH}"
 SERVICE="${3:-ttn_bot.service}"
 BRANCH="${4:-main}"
 
