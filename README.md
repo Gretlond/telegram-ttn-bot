@@ -240,10 +240,9 @@ python batch_audit.py --db /path/to/orders.db --json
 powershell -ExecutionPolicy Bypass -File .\deploy.ps1
 ```
 
-По умолчанию используется сервер ``TTN_SERVER``, ключ
-`%USERPROFILE%\.ssh\TTN_SSH_KEY`, каталог `TTN_REMOTE_PATH` и
-служба `ttn_bot.service`. Их можно переопределить параметрами `-Server`,
-`-Key`, `-RemotePath`, `-Service`, `-Branch`.
+Параметры берутся из переменных окружения `TTN_SERVER`, `TTN_SSH_KEY`,
+`TTN_REMOTE_PATH`, `TTN_SERVICE`, `TTN_BRANCH` или из аргументов
+`-Server`, `-Key`, `-RemotePath`, `-Service`, `-Branch`.
 
 Что делает деплой:
 
@@ -261,7 +260,7 @@ powershell -ExecutionPolicy Bypass -File .\deploy.ps1
 Ручной вариант остаётся доступен:
 
 ```bash
-cd TTN_REMOTE_PATH
+cd "$TTN_REMOTE_PATH"
 git pull --ff-only
 systemctl restart ttn_bot.service
 ```
