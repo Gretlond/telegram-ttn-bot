@@ -1,7 +1,7 @@
 param(
-    [string]$Server = "`TTN_SERVER`",
-    [string]$Key = "$env:USERPROFILE\.ssh\TTN_SSH_KEY",
-    [string]$RemotePath = "TTN_REMOTE_PATH",
+    [string]$Server = $env:TTN_SERVER,
+    [string]$Key = $env:TTN_SSH_KEY,
+    [string]$RemotePath = $env:TTN_REMOTE_PATH,
     [string]$Service = "ttn_bot.service",
     [string]$Branch = "main",
     [switch]$SkipPush
