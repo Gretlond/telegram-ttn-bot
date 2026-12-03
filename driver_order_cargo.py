@@ -65,9 +65,12 @@ def handle_cargo_distance(call):
     user_id = call.message.chat.id
     parts = call.data.replace('cargo_dist::', '').split('::')
     dist_id = parts[1]
-    if dist_id not in CARGO_DISTANCES:
+    if dist_id == 'none':
+        user_data[user_id]['cargo_dist'] = None
+    elif dist_id in CARGO_DISTANCES:
+        user_data[user_id]['cargo_dist'] = CARGO_DISTANCES[dist_id]
+    else:
         bot.answer_callback_query(call.id, "Ошибка"); return
-    user_data[user_id]['cargo_dist'] = CARGO_DISTANCES[dist_id]
     finalize_cargo(user_id, call.message.message_id)
 
 

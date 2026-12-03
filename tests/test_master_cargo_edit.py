@@ -1,0 +1,101 @@
+from types import SimpleNamespace
+
+import master_edit
+
+
+def _callback(uid=1, data="medit_cargo_429_0"):
+    return SimpleNamespace(
+        id="callback",
+        data=data,
+        message=SimpleNamespace(
+            chat=SimpleNamespace(id=uid),
+            message_id=5,
+        ),
+    )
+
+
+def test_cargo_card_shows_fields_and_actions(monkeypatch):
+    edits = []
+    monkeypatch.setattr(master_edit.orders_db, "get_cargos", lambda order_id: [{
+        "cargo_name": "Грунт 2-й категории на расстояние до 1 км",
+        "unit": "тн", "quantity": "22", "cargo_qty": "22",
+        "trips": "1", "places": "нав.", "price": "", "vat_rate": "",
+    }])
+    monkeypatch.setattr(master_edit, "safe_edit_message_text",
+                        lambda **kwargs: edits.append(kwargs))
+
+    master_edit.show_master_cargo_card(1, 429, 0, message_id=5)
+
+    text = edits[-1]["text"]
+    callbacks = [b.callback_data for row in edits[-1]["reply_markup"].keyboard
+                 for b in row]
+    assert "Грунт 2-й категории" in text
+    assert "medit_cargo_name_429_0" in callbacks
+    assert "medit_cargo_mass_429_0" in callbacks
+    assert "medit_cargo_del_429_0" in callbacks
+    assert "calc_cargo_429_0" in callbacks
+
+
+def test_save_cargo_name_updates_json(monkeypatch):
+    cargos = [{
+        "cargo_name": "Старое название", "unit": "тн",
+        "cargo_qty": "22", "quantity": "22",
+    }]
+    saved = []
+    monkeypatch.setattr(master_edit.orders_db, "get_cargos",
+                        lambda order_id: cargos)
+    monkeypatch.setattr(
+        master_edit.orders_db, "save_cargos",
+        lambda order_id, items, actor_id=None: saved.append((order_id, items)))
+    monkeypatch.setattr(master_edit.orders_db, "recalculate_order_totals",
+                        lambda order_id: None)
+    monkeypatch.setattr(master_edit, "rebuild_word_from_order",
+                        lambda order_id: None)
+    monkeypatch.setattr(master_edit.bot, "send_message",
+                        lambda *args, **kwargs: None)
+    master_edit.master_edit_state.clear()
+    master_edit.master_edit_state[1] = {
+        "order_id": 429, "cargo_index": 0, "action": "cargo_name"}
+
+    master_edit.save_master_cargo_name(SimpleNamespace(
+        chat=SimpleNamespace(id=1), text="Грунт 2-й категории"))
+
+    assert saved
+    assert saved[0][0] == 429
+    assert saved[0][1][0]["cargo_name"] == "Грунт 2-й категории"
+    assert 1 not in master_edit.master_edit_state
+
+
+def test_delete_last_cargo_denied(monkeypatch):
+    answers = []
+    monkeypatch.setattr(master_edit.orders_db, "get_cargos",
+                        lambda order_id: [{"cargo_name": "Грунт"}])
+    monkeypatch.setattr(master_edit.bot, "answer_callback_query",
+                        lambda *args, **kwargs: answers.append((args, kwargs)))
+
+    master_edit.medit_cargo_delete(_callback(data="medit_cargo_del_429_0"))
+
+    assert "Нельзя удалить единственный груз" in answers[-1][0][1]
+
+
+def test_delete_cargo_removes_item(monkeypatch):
+    cargos = [{"cargo_name": "Грунт"}, {"cargo_name": "Песок"}]
+    saved = []
+    monkeypatch.setattr(master_edit.orders_db, "get_cargos",
+                        lambda order_id: cargos)
+    monkeypatch.setattr(
+        master_edit.orders_db, "save_cargos",
+        lambda order_id, items, actor_id=None: saved.append((order_id, items)))
+    monkeypatch.setattr(master_edit.orders_db, "recalculate_order_totals",
+                        lambda order_id: None)
+    monkeypatch.setattr(master_edit, "rebuild_word_from_order",
+                        lambda order_id: None)
+    monkeypatch.setattr(master_edit.bot, "answer_callback_query",
+                        lambda *args, **kwargs: None)
+    monkeypatch.setattr(master_edit, "show_master_cargos_menu",
+                        lambda *args, **kwargs: None)
+
+    master_edit.medit_cargo_delete(_callback(data="medit_cargo_del_429_0"))
+
+    assert saved
+    assert [c["cargo_name"] for c in saved[0][1]] == ["Песок"]

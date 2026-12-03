@@ -331,7 +331,8 @@ def get_cargos(order_id):
 
 def update_order_field(order_id, field, value, actor_id=None):
     allowed = {'waybill_number','date','car_model','car_plate','trailer_info',
-               'loading_point','unloading_point','status','total_cost','total_with_vat',
+               'driver_name','loading_point','unloading_point','status',
+               'total_cost','total_with_vat',
                'printed_at','shipper_handed_by','consignee_received_by',
                'release_allowed_by','cargo_accepted_by','ttn_number','batch_id','order_row',
                'master_message_id'}

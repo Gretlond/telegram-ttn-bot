@@ -156,6 +156,60 @@ def test_driver_does_not_ask_distance_for_overridden_subcategory(monkeypatch):
     assert edits == []
 
 
+def test_distance_keyboard_offers_no_distance(monkeypatch):
+    import keyboards
+
+    monkeypatch.setattr(keyboards, "CARGO_DISTANCES",
+                        {"d1": "на расстояние до 1 км"})
+    markup = keyboards.get_cargo_distance_keyboard("ground")
+    labels = [button.text for row in markup.keyboard for button in row]
+    callbacks = [button.callback_data for row in markup.keyboard for button in row]
+
+    assert "Без расстояния" in labels
+    assert "cargo_dist::ground::none" in callbacks
+
+
+def test_no_distance_clears_distance(monkeypatch):
+    cargo_types = {
+        "ground": {
+            "name": "Грунт",
+            "has_distance": True,
+            "subcategories": {"ground_1": "Грунт 1-й категории"},
+        },
+    }
+    user_data, finals, edits = _prepare_driver(monkeypatch, cargo_types)
+    user_data[42].update({
+        "cargo_main": "Грунт",
+        "cargo_sub": "Грунт 1-й категории",
+        "cargo_dist": "на расстояние до 1 км",
+    })
+
+    driver_order_cargo.handle_cargo_distance(
+        _call("cargo_dist::ground::none"))
+
+    assert user_data[42]["cargo_dist"] is None
+    assert finals == [(42, 7)]
+
+
+def test_finalize_without_distance_uses_subcategory_name(monkeypatch):
+    user_data = {42: {
+        "cargo_main": "Грунт",
+        "cargo_sub": "Грунт 2-й категории",
+        "cargo_dist": None,
+    }}
+    sent = []
+    monkeypatch.setattr(driver_order_cargo, "user_data", user_data)
+    monkeypatch.setattr(driver_order_cargo.bot, "send_message",
+                        lambda *args, **kwargs: sent.append((args, kwargs)))
+    monkeypatch.setattr(
+        driver_order_cargo.bot, "register_next_step_handler_by_chat_id",
+        lambda *args, **kwargs: None)
+
+    driver_order_cargo.finalize_cargo(42)
+
+    assert user_data[42]["temp_cargo_name"] == "Грунт 2-й категории"
+
+
 def test_driver_asks_distance_when_subcategory_inherits(monkeypatch):
     cargo_types = {
         "ground": {

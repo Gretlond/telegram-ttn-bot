@@ -164,6 +164,8 @@ def get_cargo_distance_keyboard(cargo_id):
     m = types.InlineKeyboardMarkup(row_width=1)
     for dist_id, dist_text in CARGO_DISTANCES.items():
         m.add(types.InlineKeyboardButton(dist_text, callback_data=f"cargo_dist::{cargo_id}::{dist_id}"))
+    m.add(types.InlineKeyboardButton("Без расстояния",
+                                     callback_data=f"cargo_dist::{cargo_id}::none"))
     m.add(types.InlineKeyboardButton("⬅️ Назад", callback_data=f"back_to_sub::{cargo_id}"))
     return m
 
