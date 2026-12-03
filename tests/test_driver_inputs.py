@@ -403,3 +403,51 @@ def test_new_trailer_registration_asks_only_for_number(bot_calls):
     assert "номер" in bot_calls.edits[-1]["text"]
     assert "марк" not in bot_calls.edits[-1]["text"].lower()
     assert bot_calls.by_chat[-1] == (uid, driver_reg.reg_new_trailer_plate)
+
+
+def test_edit_cargo_name_updates_cargo(bot_calls, summary_module):
+    uid = 121
+    summary_module.user_data[uid] = {
+        "cargos": [{"cargo_name": "Старое", "cargo_qty": "10",
+                    "quantity": "10"}],
+        "editing": True,
+    }
+
+    summary_module.start_edit_cargo_name(
+        make_callback(uid, "edit_cargo_name_0"))
+
+    assert summary_module.user_data[uid]["editing_cargo_idx"] == 0
+
+    summary_module.save_edit_cargo_name(
+        make_message(uid, "Грунт 2-й категории"))
+
+    assert summary_module.user_data[uid]["cargos"][0]["cargo_name"] == \
+        "Грунт 2-й категории"
+    assert "editing_cargo_idx" not in summary_module.user_data[uid]
+
+
+def test_cargo_edit_card_has_name_button(bot_calls, summary_module):
+    uid = 122
+    summary_module.user_data[uid] = {
+        "cargos": [{"cargo_name": "Грунт", "cargo_qty": "10"}]}
+
+    summary_module.show_cargo_edit_card(
+        make_callback(uid, "edit_cargo_0"))
+
+    callbacks = [button.callback_data
+                 for row in bot_calls.edits[-1]["reply_markup"].keyboard
+                 for button in row]
+    assert "edit_cargo_name_0" in callbacks
+
+
+def test_select_company_initializes_missing_user_data(bot_calls, start_module):
+    from database import COMPANIES
+
+    uid = 123
+    start_module.user_data.pop(uid, None)
+    comp_id = next(iter(COMPANIES))
+
+    start_module.select_company(
+        make_callback(uid, f"select_company_{comp_id}"))
+
+    assert start_module.user_data[uid]["company_id"] == comp_id

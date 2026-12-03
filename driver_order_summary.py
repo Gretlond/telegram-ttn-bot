@@ -314,12 +314,13 @@ def edit_cargos(call):
     and not c.data.startswith('edit_cargo_trips_')
     and not c.data.startswith('edit_cargo_mass_')
     and not c.data.startswith('edit_cargo_unit_')
+    and not c.data.startswith('edit_cargo_name_')
     and not c.data.startswith('edit_cargo_del_')
 ))
 def show_cargo_edit_card(call):
     user_id = call.message.chat.id
     idx = int(call.data.replace('edit_cargo_', ''))
-    cargos = user_data[user_id].get('cargos', [])
+    cargos = user_data.setdefault(user_id, {}).get('cargos', [])
     if idx < 0 or idx >= len(cargos):
         bot.answer_callback_query(call.id, "Груз не найден."); return
     c = cargos[idx]
@@ -329,13 +330,55 @@ def show_cargo_edit_card(call):
             f"⚖️ Масса: {c.get('cargo_qty', '—')}\n"
             f"📏 Единица: {c.get('unit', '—')}\n\nЧто изменить?")
     m = types.InlineKeyboardMarkup(row_width=2)
-    m.add(types.InlineKeyboardButton("🔢 Рейсы", callback_data=f"edit_cargo_trips_{idx}"),
-          types.InlineKeyboardButton("⚖️ Масса", callback_data=f"edit_cargo_mass_{idx}"))
-    m.add(types.InlineKeyboardButton("📏 Единица", callback_data=f"edit_cargo_unit_{idx}"),
-          types.InlineKeyboardButton("🗑 Удалить", callback_data=f"edit_cargo_del_{idx}"))
+    m.add(types.InlineKeyboardButton("📝 Название", callback_data=f"edit_cargo_name_{idx}"),
+          types.InlineKeyboardButton("🔢 Рейсы", callback_data=f"edit_cargo_trips_{idx}"))
+    m.add(types.InlineKeyboardButton("⚖️ Масса", callback_data=f"edit_cargo_mass_{idx}"),
+          types.InlineKeyboardButton("📏 Единица", callback_data=f"edit_cargo_unit_{idx}"))
+    m.add(types.InlineKeyboardButton("🗑 Удалить", callback_data=f"edit_cargo_del_{idx}"))
     m.add(types.InlineKeyboardButton("⬅️ К списку грузов", callback_data="edit_cargos"))
     safe_edit_message_text(chat_id=user_id, message_id=call.message.message_id,
                            text=text, parse_mode='Markdown', reply_markup=m)
+
+
+@bot.callback_query_handler(func=lambda c: c.data.startswith('edit_cargo_name_'))
+def start_edit_cargo_name(call):
+    user_id = call.message.chat.id
+    idx = int(call.data.replace('edit_cargo_name_', ''))
+    data = user_data.setdefault(user_id, {})
+    cargos = data.get('cargos', [])
+    if idx < 0 or idx >= len(cargos):
+        bot.answer_callback_query(call.id, "Ошибка"); return
+    data['editing_cargo_idx'] = idx
+    c = cargos[idx]
+    safe_edit_message_text(chat_id=user_id, message_id=call.message.message_id,
+                           text=(f"📦 *{c['cargo_name']}*\n\n"
+                                 f"Введите *новое наименование груза*:\n\n_Отмена: /cancel_"),
+                           parse_mode='Markdown')
+    bot.register_next_step_handler_by_chat_id(user_id, save_edit_cargo_name)
+
+
+def save_edit_cargo_name(message):
+    user_id = message.chat.id
+    data = user_data.setdefault(user_id, {})
+    if (message.text or '').strip().lower() in ('/cancel', 'отмена'):
+        data.pop('editing_cargo_idx', None)
+        bot.send_message(user_id, "❌ Отменено.")
+        show_summary(user_id); return
+    text = (message.text or '').strip()
+    if len(text) < 2:
+        bot.send_message(user_id,
+                         "❌ Слишком короткое наименование. Введите снова (или /cancel):")
+        bot.register_next_step_handler(message, save_edit_cargo_name); return
+    idx = data.get('editing_cargo_idx')
+    if idx is None:
+        bot.send_message(user_id, "Сессия истекла."); return
+    cargos = data.get('cargos', [])
+    if idx < 0 or idx >= len(cargos):
+        bot.send_message(user_id, "Груз не найден."); return
+    cargos[idx]['cargo_name'] = text
+    data.pop('editing_cargo_idx', None)
+    bot.send_message(user_id, f"✅ Наименование груза: {text}")
+    show_summary(user_id)
 
 
 @bot.callback_query_handler(func=lambda c: c.data.startswith('edit_cargo_trips_'))

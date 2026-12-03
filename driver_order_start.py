@@ -172,7 +172,7 @@ def select_company(call):
     comp_id = call.data.replace('select_company_', '')
     if comp_id not in COMPANIES:
         bot.answer_callback_query(call.id, "Ошибка"); return
-    user_data[user_id]['company_id'] = comp_id
+    user_data.setdefault(user_id, {})['company_id'] = comp_id
     safe_edit_message_text(chat_id=user_id, message_id=call.message.message_id,
                            text=f"🏢 {COMPANIES[comp_id]['name']}\n\n🚛 Выберите себя:",
                            reply_markup=get_drivers_keyboard(comp_id))
@@ -181,7 +181,7 @@ def select_company(call):
 @bot.callback_query_handler(func=lambda c: c.data == 'back_to_companies')
 def back_to_companies(call):
     user_id = call.message.chat.id
-    user_data[user_id].pop('company_id', None)
+    user_data.setdefault(user_id, {}).pop('company_id', None)
     safe_edit_message_text(chat_id=user_id, message_id=call.message.message_id,
                            text="🏢 Выберите предприятие:",
                            reply_markup=get_companies_keyboard())
@@ -194,14 +194,15 @@ def handle_driver_selection(call):
     if drv_id not in DRIVERS:
         bot.answer_callback_query(call.id, "Ошибка"); return
     driver = DRIVERS[drv_id]
-    user_data[user_id]['driver_name'] = driver['name']
+    data = user_data.setdefault(user_id, {})
+    data['driver_name'] = driver['name']
     car_id = driver.get('car_id')
     if car_id and car_id in CARS:
         car = CARS[car_id]
-        user_data[user_id]['car_id'] = car_id
-        user_data[user_id]['car_model'] = car['model']
-        user_data[user_id]['car_plate'] = car['plate']
-        user_data[user_id]['car_type'] = car.get('type', 'tipper')
+        data['car_id'] = car_id
+        data['car_model'] = car['model']
+        data['car_plate'] = car['plate']
+        data['car_type'] = car.get('type', 'tipper')
         safe_edit_message_text(chat_id=user_id, message_id=call.message.message_id,
                                text=f"👤 {driver['name']}\n\n🚛 {car['model']} ({car['plate']})\n\nОставить?",
                                reply_markup=get_confirm_car_keyboard())
@@ -213,12 +214,13 @@ def handle_driver_selection(call):
 
 def _proceed_after_car(user_id, message_id, car_text):
     """Самосвалу прицеп не нужен; выбор прицепа остаётся только для площадки."""
-    if user_data.get(user_id, {}).get('car_type', 'tipper') == 'platform':
+    data = user_data.setdefault(user_id, {})
+    if data.get('car_type', 'tipper') == 'platform':
         safe_edit_message_text(chat_id=user_id, message_id=message_id,
                                text=f"{car_text}\n\nЕсть прицеп?",
                                reply_markup=get_trailer_keyboard())
         return
-    user_data[user_id]['trailer_info'] = '-'
+    data['trailer_info'] = '-'
     safe_edit_message_text(chat_id=user_id, message_id=message_id,
                            text=f"{car_text}\n\nВведите номер путевого листа:")
     bot.register_next_step_handler_by_chat_id(user_id, get_waybill_number)
@@ -246,19 +248,20 @@ def handle_car_selection(call):
     car_id = call.data.replace('select_car_', '')
     if car_id not in CARS:
         bot.answer_callback_query(call.id, "Ошибка"); return
-    user_data[user_id]['car_id'] = car_id
-    user_data[user_id]['car_model'] = CARS[car_id]['model']
-    user_data[user_id]['car_plate'] = CARS[car_id]['plate']
-    user_data[user_id]['car_type'] = CARS[car_id].get('type', 'tipper')
+    data = user_data.setdefault(user_id, {})
+    data['car_id'] = car_id
+    data['car_model'] = CARS[car_id]['model']
+    data['car_plate'] = CARS[car_id]['plate']
+    data['car_type'] = CARS[car_id].get('type', 'tipper')
     _proceed_after_car(user_id, call.message.message_id,
                        f"✅ {CARS[car_id]['model']} ({CARS[car_id]['plate']})\n"
-                       f"👤 {user_data[user_id].get('driver_name', '-')}")
+                       f"👤 {data.get('driver_name', '-')}")
 
 
 @bot.callback_query_handler(func=lambda c: c.data == 'trailer_none')
 def handle_trailer_none(call):
     user_id = call.message.chat.id
-    user_data[user_id]['trailer_info'] = '-'
+    user_data.setdefault(user_id, {})['trailer_info'] = '-'
     if user_data[user_id].get('editing'):
         show_summary(user_id); return
     safe_edit_message_text(chat_id=user_id, message_id=call.message.message_id,
@@ -277,8 +280,9 @@ def handle_trailer_selection(call):
         bot.answer_callback_query(call.id, "Ошибка"); return
     trailer = TRAILERS[tr_id]
     trailer_no = trailer_number(trailer)
-    user_data[user_id]['trailer_info'] = trailer_no
-    if user_data[user_id].get('editing'):
+    data = user_data.setdefault(user_id, {})
+    data['trailer_info'] = trailer_no
+    if data.get('editing'):
         show_summary(user_id); return
     safe_edit_message_text(chat_id=user_id, message_id=call.message.message_id,
                            text=f"✅ {trailer_no}\n\n"
