@@ -99,3 +99,93 @@ def test_delete_cargo_removes_item(monkeypatch):
 
     assert saved
     assert [c["cargo_name"] for c in saved[0][1]] == ["Песок"]
+
+
+def test_cargo_name_picker_shows_type_menu(monkeypatch):
+    edits = []
+    monkeypatch.setattr(master_edit.orders_db, "get_order",
+                        lambda order_id: {"id": order_id, "car_plate": "T-1"})
+    monkeypatch.setattr(master_edit.orders_db, "get_cargos",
+                        lambda order_id: [{"cargo_name": "Старое"}])
+    monkeypatch.setattr(master_edit, "CARS",
+                        {"c1": {"plate": "T-1", "type": "tipper"}})
+    monkeypatch.setattr(master_edit, "CARGO_TYPES", {
+        "sand": {"name": "Песок", "subcategories": {},
+                 "has_distance": False},
+    })
+    monkeypatch.setattr(master_edit.bot, "answer_callback_query",
+                        lambda *args, **kwargs: None)
+    monkeypatch.setattr(master_edit, "safe_edit_message_text",
+                        lambda **kwargs: edits.append(kwargs))
+
+    master_edit.medit_cargo_name_router(
+        _callback(data="medit_cargo_name_429_0"))
+
+    text = edits[-1]["text"]
+    callbacks = [b.callback_data for row in edits[-1]["reply_markup"].keyboard
+                 for b in row]
+    assert "Выберите тип груза" in text
+    assert "medit_cname_type_429_0::sand" in callbacks
+    assert "medit_cname_manual_429_0" in callbacks
+
+
+def test_cargo_name_picker_sets_simple_cargo(monkeypatch):
+    cargos = [{"cargo_name": "Старое"}]
+    saved = []
+    monkeypatch.setattr(master_edit, "CARGO_TYPES", {
+        "sand": {"name": "Песок", "subcategories": {},
+                 "has_distance": False},
+    })
+    monkeypatch.setattr(master_edit.orders_db, "get_cargos",
+                        lambda order_id: cargos)
+    monkeypatch.setattr(master_edit, "_save_master_cargos",
+                        lambda uid, oid, items: saved.append((uid, oid, items)))
+    monkeypatch.setattr(master_edit, "show_master_cargo_card",
+                        lambda *args, **kwargs: None)
+    master_edit.master_edit_state.clear()
+
+    master_edit.medit_cname_type(
+        _callback(data="medit_cname_type_429_0::sand"))
+
+    assert saved
+    assert saved[0][2][0]["cargo_name"] == "Песок"
+
+
+def test_cargo_name_picker_offers_no_distance(monkeypatch):
+    cargos = [{"cargo_name": "Старое"}]
+    edits = []
+    saved = []
+    monkeypatch.setattr(master_edit, "CARGO_TYPES", {
+        "ground": {
+            "name": "Грунт",
+            "has_distance": True,
+            "subcategories": {
+                "g2": {"name": "Грунт 2-й категории",
+                       "has_distance": True},
+            },
+        },
+    })
+    monkeypatch.setattr(master_edit, "CARGO_DISTANCES",
+                        {"d1": "на расстояние до 1 км"})
+    monkeypatch.setattr(master_edit.orders_db, "get_cargos",
+                        lambda order_id: cargos)
+    monkeypatch.setattr(master_edit, "safe_edit_message_text",
+                        lambda **kwargs: edits.append(kwargs))
+    monkeypatch.setattr(master_edit, "_save_master_cargos",
+                        lambda uid, oid, items: saved.append((uid, oid, items)))
+    monkeypatch.setattr(master_edit, "show_master_cargo_card",
+                        lambda *args, **kwargs: None)
+    master_edit.master_edit_state.clear()
+
+    master_edit.medit_cname_sub(
+        _callback(data="medit_cname_sub_429_0::ground::g2"))
+
+    callbacks = [b.callback_data for row in edits[-1]["reply_markup"].keyboard
+                 for b in row]
+    assert "medit_cname_dist_429_0::none" in callbacks
+
+    master_edit.medit_cname_dist(
+        _callback(data="medit_cname_dist_429_0::none"))
+
+    assert saved
+    assert saved[0][2][0]["cargo_name"] == "Грунт 2-й категории"

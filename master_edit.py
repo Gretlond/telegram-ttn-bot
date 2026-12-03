@@ -8,7 +8,9 @@ from config import bot, user_data, master_edit_state, YOUR_TELEGRAM_ID
 from utils import safe_edit_message_text, parse_order_index, number_to_text
 from pricing import uses_quantity_for_cost, refresh_cargo_cost
 from keyboards import get_main_keyboard
-from database import UNITS
+from database import (UNITS, CARS, CARGO_TYPES, CARGO_DISTANCES,
+                      PLATFORM_CATEGORIES, PLATFORM_CARGOS,
+                      subcategory_name, subcategory_has_distance)
 from master_menu import show_master_menu, rebuild_word_from_order
 import orders_db
 
@@ -241,10 +243,131 @@ def medit_cargo_card_router(call):
                            call.message.message_id)
 
 
+def _order_car_type(order):
+    plate = (order.get('car_plate') or '').strip()
+    for car in CARS.values():
+        if (car.get('plate') or '').strip() == plate:
+            return car.get('type', 'tipper')
+    return 'tipper'
+
+
+def _cname_parts(data, prefix):
+    rest = data[len(prefix):]
+    order_part, _, tail = rest.partition('::')
+    order_id, index = parse_order_index(order_part)
+    return order_id, index, tail
+
+
+def _cname_type_menu(order_id, index):
+    m = types.InlineKeyboardMarkup(row_width=1)
+    for cargo_id, info in CARGO_TYPES.items():
+        m.add(types.InlineKeyboardButton(
+            info.get('name', '—'),
+            callback_data=f"medit_cname_type_{order_id}_{index}::{cargo_id}"))
+    m.add(types.InlineKeyboardButton(
+        "✏️ Ввести вручную",
+        callback_data=f"medit_cname_manual_{order_id}_{index}"))
+    m.add(types.InlineKeyboardButton(
+        "⬅️ Назад", callback_data=f"medit_cargo_{order_id}_{index}"))
+    return m
+
+
+def _show_cname_picker(user_id, order_id, index, message_id=None):
+    order = orders_db.get_order(order_id)
+    if not order:
+        return
+    cargos = orders_db.get_cargos(order_id)
+    current = (cargos[index].get('cargo_name', '—')
+               if 0 <= index < len(cargos) else '—')
+    if _order_car_type(order) == 'platform':
+        m = types.InlineKeyboardMarkup(row_width=1)
+        for cat_id, cat in PLATFORM_CATEGORIES.items():
+            m.add(types.InlineKeyboardButton(
+                f"{cat.get('icon', '📦')} {cat.get('name', '')}",
+                callback_data=f"medit_cname_pcat_{order_id}_{index}::{cat_id}"))
+        m.add(types.InlineKeyboardButton(
+            "✏️ Ввести вручную",
+            callback_data=f"medit_cname_manual_{order_id}_{index}"))
+        m.add(types.InlineKeyboardButton(
+            "⬅️ Назад", callback_data=f"medit_cargo_{order_id}_{index}"))
+        text = (f"📦 *Замена груза*\n\nСейчас: {current}\n\n"
+                f"Выберите категорию:")
+    else:
+        m = _cname_type_menu(order_id, index)
+        text = (f"📦 *Замена груза*\n\nСейчас: {current}\n\n"
+                f"Выберите тип груза:")
+    if message_id:
+        safe_edit_message_text(chat_id=user_id, message_id=message_id,
+                               text=text, parse_mode='Markdown', reply_markup=m)
+    else:
+        bot.send_message(user_id, text, parse_mode='Markdown', reply_markup=m)
+
+
+def _show_cname_sub(user_id, order_id, index, cargo_id, message_id=None):
+    info = CARGO_TYPES.get(cargo_id, {})
+    m = types.InlineKeyboardMarkup(row_width=1)
+    for sub_id, sub_value in (info.get('subcategories') or {}).items():
+        m.add(types.InlineKeyboardButton(
+            subcategory_name(sub_value),
+            callback_data=f"medit_cname_sub_{order_id}_{index}::{cargo_id}::{sub_id}"))
+    m.add(types.InlineKeyboardButton(
+        "⬅️ Назад", callback_data=f"medit_cargo_name_{order_id}_{index}"))
+    text = f"📦 *{info.get('name', '')}*\n\nВыберите категорию:"
+    if message_id:
+        safe_edit_message_text(chat_id=user_id, message_id=message_id,
+                               text=text, parse_mode='Markdown', reply_markup=m)
+    else:
+        bot.send_message(user_id, text, parse_mode='Markdown', reply_markup=m)
+
+
+def _show_cname_dist(user_id, order_id, index, base_name, message_id=None):
+    master_edit_state[user_id] = {
+        'action': 'cname_pick', 'order_id': order_id,
+        'cargo_index': index, 'base_name': base_name,
+    }
+    m = types.InlineKeyboardMarkup(row_width=1)
+    for dist_id, dist_text in CARGO_DISTANCES.items():
+        m.add(types.InlineKeyboardButton(
+            dist_text,
+            callback_data=f"medit_cname_dist_{order_id}_{index}::{dist_id}"))
+    m.add(types.InlineKeyboardButton(
+        "Без расстояния",
+        callback_data=f"medit_cname_dist_{order_id}_{index}::none"))
+    m.add(types.InlineKeyboardButton(
+        "⬅️ Назад", callback_data=f"medit_cargo_name_{order_id}_{index}"))
+    text = f"📦 *{base_name}*\n\nВыберите расстояние:"
+    if message_id:
+        safe_edit_message_text(chat_id=user_id, message_id=message_id,
+                               text=text, parse_mode='Markdown', reply_markup=m)
+    else:
+        bot.send_message(user_id, text, parse_mode='Markdown', reply_markup=m)
+
+
+def _set_cname(user_id, order_id, index, name):
+    cargos = orders_db.get_cargos(order_id)
+    if index < 0 or index >= len(cargos):
+        return
+    cargos[index]['cargo_name'] = name
+    master_edit_state.pop(user_id, None)
+    _save_master_cargos(user_id, order_id, cargos)
+    show_master_cargo_card(user_id, order_id, index)
+
+
 @bot.callback_query_handler(func=lambda c: c.data.startswith('medit_cargo_name_'))
 def medit_cargo_name_router(call):
-    rest = call.data.replace('medit_cargo_name_', '')
-    order_id, index = parse_order_index(rest)
+    order_id, index = parse_order_index(
+        call.data.replace('medit_cargo_name_', ''))
+    if order_id is None:
+        bot.answer_callback_query(call.id, "Ошибка данных."); return
+    bot.answer_callback_query(call.id)
+    _show_cname_picker(call.message.chat.id, order_id, index,
+                       call.message.message_id)
+
+
+@bot.callback_query_handler(func=lambda c: c.data.startswith('medit_cname_manual_'))
+def medit_cname_manual(call):
+    order_id, index = parse_order_index(
+        call.data.replace('medit_cname_manual_', ''))
     if order_id is None:
         bot.answer_callback_query(call.id, "Ошибка данных."); return
     user_id = call.message.chat.id
@@ -252,12 +375,102 @@ def medit_cargo_name_router(call):
                                   'cargo_index': index,
                                   'action': 'cargo_name'}
     back = types.InlineKeyboardMarkup(row_width=1)
-    back.add(types.InlineKeyboardButton("⬅️ Назад",
-                                        callback_data=f"medit_cargo_{order_id}_{index}"))
+    back.add(types.InlineKeyboardButton(
+        "⬅️ Назад", callback_data=f"medit_cargo_name_{order_id}_{index}"))
     safe_edit_message_text(chat_id=user_id, message_id=call.message.message_id,
                            text="📝 Введите новое название груза:\n\n_Отмена: /cancel_",
                            parse_mode='Markdown', reply_markup=back)
     bot.register_next_step_handler_by_chat_id(user_id, save_master_cargo_name)
+
+
+@bot.callback_query_handler(func=lambda c: c.data.startswith('medit_cname_type_'))
+def medit_cname_type(call):
+    order_id, index, cargo_id = _cname_parts(
+        call.data, 'medit_cname_type_')
+    if order_id is None:
+        bot.answer_callback_query(call.id, "Ошибка данных."); return
+    info = CARGO_TYPES.get(cargo_id)
+    if not info:
+        bot.answer_callback_query(call.id, "Груз не найден."); return
+    user_id = call.message.chat.id
+    if info.get('subcategories'):
+        _show_cname_sub(user_id, order_id, index, cargo_id,
+                        call.message.message_id)
+    elif info.get('has_distance'):
+        _show_cname_dist(user_id, order_id, index,
+                         info.get('name', ''), call.message.message_id)
+    else:
+        _set_cname(user_id, order_id, index, info.get('name', ''))
+
+
+@bot.callback_query_handler(func=lambda c: c.data.startswith('medit_cname_sub_'))
+def medit_cname_sub(call):
+    order_id, index, tail = _cname_parts(call.data, 'medit_cname_sub_')
+    if order_id is None or '::' not in tail:
+        bot.answer_callback_query(call.id, "Ошибка данных."); return
+    cargo_id, sub_id = tail.split('::', 1)
+    info = CARGO_TYPES.get(cargo_id, {})
+    sub_value = (info.get('subcategories') or {}).get(sub_id)
+    if sub_value is None:
+        bot.answer_callback_query(call.id, "Груз не найден."); return
+    user_id = call.message.chat.id
+    base_name = subcategory_name(sub_value)
+    if subcategory_has_distance(info, sub_value):
+        _show_cname_dist(user_id, order_id, index, base_name,
+                         call.message.message_id)
+    else:
+        _set_cname(user_id, order_id, index, base_name)
+
+
+@bot.callback_query_handler(func=lambda c: c.data.startswith('medit_cname_dist_'))
+def medit_cname_dist(call):
+    order_id, index, dist_id = _cname_parts(call.data, 'medit_cname_dist_')
+    user_id = call.message.chat.id
+    state = master_edit_state.get(user_id, {})
+    base_name = state.get('base_name')
+    if order_id is None or not base_name:
+        bot.answer_callback_query(call.id, "Сессия истекла."); return
+    if dist_id == 'none':
+        name = base_name
+    elif dist_id in CARGO_DISTANCES:
+        name = f"{base_name} {CARGO_DISTANCES[dist_id]}"
+    else:
+        bot.answer_callback_query(call.id, "Ошибка данных."); return
+    _set_cname(user_id, order_id, index, name)
+
+
+@bot.callback_query_handler(func=lambda c: c.data.startswith('medit_cname_pcat_'))
+def medit_cname_pcat(call):
+    order_id, index, cat_id = _cname_parts(call.data, 'medit_cname_pcat_')
+    if order_id is None:
+        bot.answer_callback_query(call.id, "Ошибка данных."); return
+    user_id = call.message.chat.id
+    m = types.InlineKeyboardMarkup(row_width=1)
+    for cargo_id, cargo in PLATFORM_CARGOS.items():
+        if cargo.get('category') == cat_id:
+            m.add(types.InlineKeyboardButton(
+                cargo.get('name', '—'),
+                callback_data=f"medit_cname_pcargo_{order_id}_{index}::{cargo_id}"))
+    m.add(types.InlineKeyboardButton(
+        "⬅️ Назад", callback_data=f"medit_cargo_name_{order_id}_{index}"))
+    cat = PLATFORM_CATEGORIES.get(cat_id, {})
+    safe_edit_message_text(
+        chat_id=user_id, message_id=call.message.message_id,
+        text=f"{cat.get('icon', '📦')} *{cat.get('name', '')}*\n\nВыберите груз:",
+        parse_mode='Markdown', reply_markup=m)
+
+
+@bot.callback_query_handler(func=lambda c: c.data.startswith('medit_cname_pcargo_'))
+def medit_cname_pcargo(call):
+    order_id, index, cargo_id = _cname_parts(
+        call.data, 'medit_cname_pcargo_')
+    if order_id is None:
+        bot.answer_callback_query(call.id, "Ошибка данных."); return
+    cargo = PLATFORM_CARGOS.get(cargo_id)
+    if not cargo:
+        bot.answer_callback_query(call.id, "Груз не найден."); return
+    _set_cname(call.message.chat.id, order_id, index,
+               cargo.get('name', ''))
 
 
 def save_master_cargo_name(message):
