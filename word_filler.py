@@ -42,6 +42,25 @@ def cargo_places_value(cargo):
     return 'нав.' if str(cargo.get('trips', '') or '').strip() else ''
 
 
+def _format_money(value):
+    """Денежное значение в виде «1234,50» для печатной формы."""
+    text = str(value or '').strip().replace('\xa0', '').replace(' ', '')
+    if not text:
+        return ''
+    try:
+        number = float(text.replace(',', '.'))
+    except (ValueError, TypeError):
+        return value
+    return f"{number:.2f}".replace('.', ',')
+
+
+def _money_is_zero(value):
+    try:
+        return float(str(value).replace(',', '.').replace(' ', '')) == 0
+    except (ValueError, TypeError):
+        return False
+
+
 def month_to_text(month_str):
     if not month_str: return ''
     m = str(month_str).strip().zfill(2)
@@ -248,6 +267,16 @@ def fill_documents(data, output_name, output_dir=None):
                     }
                     cargo_values.update(cargo)
                     cargo_values['places'] = cargo_places_value(cargo_values)
+                    for money_key in ('price', 'total_cost', 'vat_cost',
+                                      'total_with_vat'):
+                        cargo_values[money_key] = _format_money(
+                            cargo_values.get(money_key))
+                    if (not str(cargo_values.get('vat_rate', '')).strip()
+                            or _money_is_zero(cargo_values.get('vat_cost'))):
+                        cargo_values['vat_cost'] = ''
+                    for money_key in ('price', 'total_cost', 'total_with_vat'):
+                        if _money_is_zero(cargo_values.get(money_key)):
+                            cargo_values[money_key] = ''
                     if 'si' not in cargo:
                         cargo_values['si'] = cargo.get('unit', '')
                     if 'quantity' in cargo:

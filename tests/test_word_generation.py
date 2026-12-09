@@ -101,6 +101,34 @@ def test_word_cargo_columns_and_vat_totals():
                 assert "{{cargo." not in cell.text
 
 
+def test_cargo_money_formatted_with_comma_and_blank_vat(tmp_path):
+    import word_filler
+
+    cargo = {
+        "cargo_name": "БЕТОН С 30/37",
+        "unit": "м³",
+        "quantity": "127,082",
+        "price": 194.55,
+        "total_cost": 24723.8,
+        "vat_rate": "",
+        "vat_cost": 0.0,
+        "total_with_vat": 24723.8,
+        "places": "",
+        "cargo_qty": "",
+        "trips": "",
+    }
+    path, _, _ = word_filler.fill_documents(
+        {"waybill_number": "TEST-MONEY", "cargos": [cargo]},
+        "pytest_ttn_money", output_dir=str(tmp_path))
+
+    row = _cargo_row(Document(path), "БЕТОН С 30/37")
+    assert row[3] == "194,55"
+    assert row[4] == "24723,80"
+    assert row[5] == ""
+    assert row[6] == ""
+    assert row[7] == "24723,80"
+
+
 def test_word_keeps_cents_blank_without_calculation():
     import word_filler
     from utils import amount_to_words_parts
