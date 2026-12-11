@@ -218,13 +218,15 @@ def fill_documents(data, output_name, output_dir=None):
         for row in table.rows:
             for cell in row.cells:
                 for p in cell.paragraphs:
-                    is_cents = any(
+                    is_money_total = any(
                         "{{" + key + "}}" in p.text
-                        for key in ('total_vat_cents', 'total_with_vat_cents')
+                        for key in ('total_vat_text', 'total_vat_cents',
+                                    'total_with_vat_text',
+                                    'total_with_vat_cents')
                     )
                     _replace_placeholders(p, data)
-                    if is_cents:
-                        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                    if is_money_total:
+                        p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
                         p.text = p.text.strip()
 
         if not cargo_table_processed:

@@ -101,6 +101,40 @@ def test_word_cargo_columns_and_vat_totals():
                 assert "{{cargo." not in cell.text
 
 
+def test_money_total_values_are_right_aligned(tmp_path):
+    import word_filler
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from utils import amount_to_words_parts
+
+    vat_text, vat_cents = amount_to_words_parts(61.5)
+    total_text, total_cents = amount_to_words_parts(369)
+    data = {
+        "waybill_number": "TEST-TOTAL-ALIGN",
+        "total_vat_text": vat_text,
+        "total_vat_cents": vat_cents,
+        "total_with_vat_text": total_text,
+        "total_with_vat_cents": total_cents,
+        "cargos": [{"cargo_name": "Pesok", "unit": "тн",
+                    "quantity": "11", "price": "15"}],
+    }
+    path, _, _ = word_filler.fill_documents(
+        data, "pytest_ttn_total_align", output_dir=str(tmp_path))
+
+    paragraphs = []
+    for table in Document(path).tables:
+        for row in table.rows:
+            for cell in row.cells:
+                for paragraph in cell.paragraphs:
+                    text = paragraph.text.strip()
+                    if text in (vat_text, total_text):
+                        paragraphs.append(paragraph)
+
+    assert paragraphs
+    for paragraph in paragraphs:
+        assert paragraph.alignment == WD_ALIGN_PARAGRAPH.RIGHT
+        assert paragraph.text == paragraph.text.strip()
+
+
 def test_cargo_money_formatted_with_comma_and_blank_vat(tmp_path):
     import word_filler
 
