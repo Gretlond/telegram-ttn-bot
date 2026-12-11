@@ -101,7 +101,7 @@ def test_word_cargo_columns_and_vat_totals():
                 assert "{{cargo." not in cell.text
 
 
-def test_money_total_values_are_right_aligned(tmp_path):
+def test_money_cents_are_right_aligned_words_keep_alignment(tmp_path):
     import word_filler
     from docx.enum.text import WD_ALIGN_PARAGRAPH
     from utils import amount_to_words_parts
@@ -120,19 +120,17 @@ def test_money_total_values_are_right_aligned(tmp_path):
     path, _, _ = word_filler.fill_documents(
         data, "pytest_ttn_total_align", output_dir=str(tmp_path))
 
-    paragraphs = []
-    for table in Document(path).tables:
-        for row in table.rows:
-            for cell in row.cells:
-                for paragraph in cell.paragraphs:
-                    text = paragraph.text.strip()
-                    if text in (vat_text, total_text):
-                        paragraphs.append(paragraph)
+    doc = Document(path)
+    vat_cents_paragraph = doc.tables[3].rows[0].cells[3].paragraphs[0]
+    total_cents_paragraph = doc.tables[3].rows[1].cells[3].paragraphs[0]
+    total_words_paragraph = doc.tables[3].rows[1].cells[0].paragraphs[0]
 
-    assert paragraphs
-    for paragraph in paragraphs:
-        assert paragraph.alignment == WD_ALIGN_PARAGRAPH.RIGHT
-        assert paragraph.text == paragraph.text.strip()
+    assert vat_cents_paragraph.alignment == WD_ALIGN_PARAGRAPH.RIGHT
+    assert vat_cents_paragraph.text == vat_cents
+    assert total_cents_paragraph.alignment == WD_ALIGN_PARAGRAPH.RIGHT
+    assert total_cents_paragraph.text == total_cents
+    assert total_words_paragraph.alignment != WD_ALIGN_PARAGRAPH.RIGHT
+    assert total_text in total_words_paragraph.text
 
 
 def test_cargo_money_formatted_with_comma_and_blank_vat(tmp_path):

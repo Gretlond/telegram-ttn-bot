@@ -218,14 +218,12 @@ def fill_documents(data, output_name, output_dir=None):
         for row in table.rows:
             for cell in row.cells:
                 for p in cell.paragraphs:
-                    is_money_total = any(
+                    is_cents = any(
                         "{{" + key + "}}" in p.text
-                        for key in ('total_vat_text', 'total_vat_cents',
-                                    'total_with_vat_text',
-                                    'total_with_vat_cents')
+                        for key in ('total_vat_cents', 'total_with_vat_cents')
                     )
                     _replace_placeholders(p, data)
-                    if is_money_total:
+                    if is_cents:
                         p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
                         p.text = p.text.strip()
 
