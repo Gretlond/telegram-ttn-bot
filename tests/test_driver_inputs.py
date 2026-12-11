@@ -269,6 +269,14 @@ def test_edit_cargo_handlers_survive_non_text(bot_calls, summary_module):
     assert bot_calls.by_message[-1][1] is m.save_edit_cargo_mass
 
 
+def test_main_keyboard_is_persistent():
+    from keyboards import get_main_keyboard
+
+    keyboard = get_main_keyboard()
+
+    assert keyboard.is_persistent is True
+
+
 def test_trailer_keyboard_shows_only_number():
     from database import TRAILERS
     from keyboards import get_trailer_keyboard

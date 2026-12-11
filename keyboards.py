@@ -8,7 +8,8 @@ from database import (CARS, DRIVERS, TRAILERS, LOCATIONS, COMPANIES,
                       subcategory_name)
 
 def get_main_keyboard():
-    m = types.ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
+    m = types.ReplyKeyboardMarkup(resize_keyboard=True, row_width=2,
+                                   is_persistent=True)
     m.add(types.KeyboardButton("🚛 Я водитель"), types.KeyboardButton("👨‍💼 Я мастер"))
     return m
 
