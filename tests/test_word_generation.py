@@ -104,6 +104,7 @@ def test_word_cargo_columns_and_vat_totals():
 def test_money_cents_are_right_aligned_words_keep_alignment(tmp_path):
     import word_filler
     from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.shared import Inches
     from utils import amount_to_words_parts
 
     vat_text, vat_cents = amount_to_words_parts(61.5)
@@ -127,8 +128,10 @@ def test_money_cents_are_right_aligned_words_keep_alignment(tmp_path):
 
     assert vat_cents_paragraph.alignment == WD_ALIGN_PARAGRAPH.RIGHT
     assert vat_cents_paragraph.text == vat_cents
+    assert vat_cents_paragraph.paragraph_format.right_indent == Inches(0.8)
     assert total_cents_paragraph.alignment == WD_ALIGN_PARAGRAPH.RIGHT
     assert total_cents_paragraph.text == total_cents
+    assert total_cents_paragraph.paragraph_format.right_indent == Inches(0.8)
     assert total_words_paragraph.alignment != WD_ALIGN_PARAGRAPH.RIGHT
     assert total_text in total_words_paragraph.text
 

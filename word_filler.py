@@ -6,7 +6,7 @@ import re
 import subprocess
 import shutil
 from docx import Document
-from docx.shared import Pt
+from docx.shared import Pt, Inches
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from copy import deepcopy
 from docx.table import _Row
@@ -225,6 +225,7 @@ def fill_documents(data, output_name, output_dir=None):
                     _replace_placeholders(p, data)
                     if is_cents:
                         p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+                        p.paragraph_format.right_indent = Inches(0.8)
                         p.text = p.text.strip()
 
         if not cargo_table_processed:
