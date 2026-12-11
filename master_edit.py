@@ -5,7 +5,8 @@ from telebot import types
 from datetime import datetime, timedelta
 
 from config import bot, user_data, master_edit_state, YOUR_TELEGRAM_ID
-from utils import safe_edit_message_text, parse_order_index, number_to_text
+from utils import (safe_edit_message_text, parse_order_index,
+                   number_to_text, is_valid_waybill_number)
 from pricing import uses_quantity_for_cost, refresh_cargo_cost
 from keyboards import get_main_keyboard
 from database import (UNITS, CARS, CARGO_TYPES, CARGO_DISTANCES,
@@ -903,6 +904,13 @@ def save_medit_field(message):
     if not state:
         bot.send_message(user_id, "Сессия истекла."); return
     order_id = state['order_id']; field = state['field']; value = message.text.strip()
+    if field == 'waybill' and not is_valid_waybill_number(value):
+        bot.send_message(
+            user_id,
+            "❌ Введите номер путевого листа (например, 11784), "
+            "а не кнопку меню:")
+        bot.register_next_step_handler(message, save_medit_field)
+        return
     field_map = {'waybill': 'waybill_number', 'trailer': 'trailer_info',
                  'loading': 'loading_point', 'unloading': 'unloading_point',
                  'driver': 'driver_name'}

@@ -78,6 +78,28 @@ def test_delete_last_cargo_denied(monkeypatch):
     assert "Нельзя удалить единственный груз" in answers[-1][0][1]
 
 
+def test_master_edit_waybill_rejects_menu_button(monkeypatch):
+    sent = []
+    updates = []
+    monkeypatch.setattr(master_edit.bot, "send_message",
+                        lambda *args, **kwargs: sent.append(args))
+    monkeypatch.setattr(master_edit.bot, "register_next_step_handler",
+                        lambda *args, **kwargs: None)
+    monkeypatch.setattr(master_edit.orders_db, "update_order_field",
+                        lambda *args, **kwargs: updates.append((args, kwargs)))
+
+    master_edit.master_edit_state.clear()
+    master_edit.master_edit_state[1] = {
+        "order_id": 457, "field": "waybill"}
+
+    master_edit.save_medit_field(SimpleNamespace(
+        chat=SimpleNamespace(id=1), text="🚛 Я водитель"))
+
+    assert updates == []
+    assert 1 in master_edit.master_edit_state
+    assert any("номер путевого" in str(args[1]) for args in sent)
+
+
 def test_delete_cargo_removes_item(monkeypatch):
     cargos = [{"cargo_name": "Грунт"}, {"cargo_name": "Песок"}]
     saved = []

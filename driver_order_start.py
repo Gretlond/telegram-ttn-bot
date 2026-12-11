@@ -7,7 +7,8 @@ from datetime import datetime, timedelta
 
 from config import (bot, user_data, last_orders, pending_drivers,
                     YOUR_TELEGRAM_ID, save_last_orders)
-from utils import safe_edit_message_text, delivery_status_ru
+from utils import (safe_edit_message_text, delivery_status_ru,
+                   is_valid_waybill_number)
 from keyboards import (get_companies_keyboard, get_drivers_keyboard,
                        get_cars_keyboard, get_confirm_car_keyboard,
                        get_date_keyboard, get_trailer_keyboard,
@@ -296,11 +297,14 @@ def handle_trailer_selection(call):
 def get_waybill_number(message):
     user_id = message.chat.id
     text = (message.text or '').strip()
-    if not text:
-        bot.send_message(user_id, "❌ Введите номер путевого листа:")
+    if not is_valid_waybill_number(text):
+        bot.send_message(
+            user_id,
+            "❌ Введите номер путевого листа (например, 11784), "
+            "а не кнопку меню:")
         bot.register_next_step_handler_by_chat_id(user_id, get_waybill_number)
         return
-    user_data[user_id]['waybill_number'] = text
+    user_data.setdefault(user_id, {})['waybill_number'] = text
     bot.send_message(user_id, "Выберите дату:", reply_markup=get_date_keyboard())
 
 

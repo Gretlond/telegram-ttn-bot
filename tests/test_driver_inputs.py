@@ -236,6 +236,41 @@ def test_waybill_empty_value_is_asked_again(bot_calls, start_module):
     assert s.user_data[uid]["waybill_number"] == "123"
 
 
+def test_waybill_menu_button_is_rejected(bot_calls, start_module):
+    s = start_module
+    uid = 124
+    s.user_data[uid] = {}
+
+    s.get_waybill_number(make_message(uid, "🚛 Я водитель"))
+
+    assert "waybill_number" not in s.user_data[uid]
+    assert "номер путевого" in last_sent_text(bot_calls)
+    assert bot_calls.by_chat[-1] == (uid, s.get_waybill_number)
+
+
+def test_driver_edit_waybill_rejects_menu_button(bot_calls, summary_module):
+    m = summary_module
+    uid = 125
+    m.user_data[uid] = {"editing": True, "waybill_number": "11784"}
+
+    m.save_waybill(make_message(uid, "🚛 Я водитель"))
+
+    assert m.user_data[uid]["waybill_number"] == "11784"
+    assert "номер путевого" in last_sent_text(bot_calls)
+    assert bot_calls.by_chat[-1] == (uid, m.save_waybill)
+
+
+def test_waybill_validator_rejects_menu_buttons():
+    from utils import is_valid_waybill_number
+
+    assert not is_valid_waybill_number("🚛 Я водитель")
+    assert not is_valid_waybill_number("👨‍💼 Я мастер")
+    assert not is_valid_waybill_number("/start")
+    assert not is_valid_waybill_number("")
+    assert is_valid_waybill_number("11784")
+    assert is_valid_waybill_number("АБ-123")
+
+
 def test_custom_date_valid_invalid_and_non_text(bot_calls, start_module):
     s = start_module
     uid = 107

@@ -22,6 +22,19 @@ def safe_edit_message_text(chat_id, message_id, text, parse_mode=None, reply_mar
             logger.exception(f"⚠️ safe_edit: {e}")
 
 
+def is_valid_waybill_number(value):
+    """Номер путевого: не пустой, не команда и не кнопка меню."""
+    text = str(value or '').strip()
+    if not text or len(text) > 30:
+        return False
+    if text.startswith('/'):
+        return False
+    lowered = text.casefold()
+    if 'я водитель' in lowered or 'я мастер' in lowered:
+        return False
+    return any(ch.isdigit() for ch in text)
+
+
 def parse_order_index(rest):
     parts = rest.split('_')
     if len(parts) < 2:

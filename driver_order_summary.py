@@ -10,6 +10,7 @@ from telebot import types
 from config import (bot, user_data, last_orders, save_last_orders,
                     YOUR_TELEGRAM_ID)
 from utils import (safe_edit_message_text, strip_driver_prefix,
+                   is_valid_waybill_number,
                    calculate_total_mass_text, find_masters_by_loading,
                    calculate_total_places_text_master,
                    calculate_vat_totals, amount_to_words_parts)
@@ -548,11 +549,14 @@ def edit_waybill(call):
 def save_waybill(message):
     user_id = message.chat.id
     text = (message.text or '').strip()
-    if not text:
-        bot.send_message(user_id, "❌ Введите номер путевого листа:")
+    if not is_valid_waybill_number(text):
+        bot.send_message(
+            user_id,
+            "❌ Введите номер путевого листа (например, 11784), "
+            "а не кнопку меню:")
         bot.register_next_step_handler_by_chat_id(user_id, save_waybill)
         return
-    user_data[user_id]['waybill_number'] = text
+    user_data.setdefault(user_id, {})['waybill_number'] = text
     user_data[user_id].pop('editing', None)
     show_summary(user_id)
 
