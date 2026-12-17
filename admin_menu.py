@@ -973,12 +973,24 @@ def register(bot, masters_dict, save_masters_fn, admin_id):
             bot.answer_callback_query(call.id, "Сессия истекла.");
             return
         ctype = 'tipper' if call.data == 'car_type_tipper' else 'platform'
-        database.add_car(st['model'], st['plate'], st['capacity'], ctype)
+        new_car_id = database.add_car(
+            st['model'], st['plate'], st['capacity'], ctype)
+        drv_id = st.get('assign_driver_id')
+        new_drv_name = st.get('new_driver_name')
+        new_drv_company = st.get('new_driver_company')
         state.pop(uid, None)
         bot.answer_callback_query(call.id, "✅ Машина добавлена.")
         bot.edit_message_text(chat_id=uid, message_id=call.message.message_id,
                               text=f"✅ Машина добавлена: {st['model']} ({st['plate']})")
-        render_list('car', uid)
+        if drv_id:
+            database.update_driver(drv_id, car_id=new_car_id)
+            render_item('drv', drv_id, uid)
+        elif new_drv_name:
+            database.add_driver(new_drv_name, new_car_id, new_drv_company)
+            bot.send_message(uid, f"✅ Водитель добавлен: {new_drv_name}")
+            render_list('drv', uid)
+        else:
+            render_list('car', uid)
 
     @bot.callback_query_handler(func=lambda c: c.data.startswith('adm_plat_new_cat|'))
     def cb_adm_plat_new_cat(call):
@@ -1001,10 +1013,46 @@ def register(bot, masters_dict, save_masters_fn, admin_id):
         for cid, c in database.CARS.items():
             m.add(types.InlineKeyboardButton(f"{c['model']} ({c['plate']})",
                                              callback_data=f"adm_newdrv_car|{cid}"))
+        m.add(types.InlineKeyboardButton("➕ Добавить новую машину",
+                                         callback_data="adm_newcar_newdrv"))
         bot.answer_callback_query(call.id)
         bot.edit_message_text(chat_id=uid, message_id=call.message.message_id,
                               text=f"🏢 {database.COMPANIES[comp_id]['name']}\n\n🚛 Выберите машину:",
                               reply_markup=m)
+
+    @bot.callback_query_handler(func=lambda c: c.data.startswith('adm_newcar|'))
+    def cb_adm_newcar(call):
+        if not check(call): return
+        uid = call.message.chat.id
+        drv_id = call.data.split('|', 1)[1]
+        if drv_id not in database.DRIVERS:
+            bot.answer_callback_query(call.id, "Водитель не найден.")
+            return
+        state[uid] = {'action': 'add_car_model', 'assign_driver_id': drv_id}
+        bot.answer_callback_query(call.id)
+        bot.send_message(
+            uid,
+            "🚛 Введите марку новой машины (например: МАЗ 6501С5):"
+            "\n\n_Отмена: /cancel_",
+            parse_mode='Markdown')
+
+    @bot.callback_query_handler(func=lambda c: c.data == 'adm_newcar_newdrv')
+    def cb_adm_newcar_newdrv(call):
+        if not check(call): return
+        uid = call.message.chat.id
+        st = state.get(uid)
+        if not st or st.get('action') != 'add_drv_car':
+            bot.answer_callback_query(call.id, "Сессия истекла.")
+            return
+        st['new_driver_name'] = st.get('name')
+        st['new_driver_company'] = st.get('company_id')
+        st['action'] = 'add_car_model'
+        bot.answer_callback_query(call.id)
+        bot.send_message(
+            uid,
+            "🚛 Введите марку новой машины (например: МАЗ 6501С5):"
+            "\n\n_Отмена: /cancel_",
+            parse_mode='Markdown')
 
     @bot.callback_query_handler(func=lambda c: c.data.startswith('adm_newdrv_car|'))
     def cb_adm_newdrv_car(call):
@@ -1069,6 +1117,8 @@ def register(bot, masters_dict, save_masters_fn, admin_id):
             for cid, c in database.CARS.items():
                 m.add(types.InlineKeyboardButton(f"{c['model']} ({c['plate']})",
                                                  callback_data=f"adm_setcar|{item_id}|{cid}"))
+            m.add(types.InlineKeyboardButton("➕ Добавить новую машину",
+                                             callback_data=f"adm_newcar|{item_id}"))
             m.add(types.InlineKeyboardButton("⬅️ Назад", callback_data=f"adm_show|drv|{item_id}"))
             bot.send_message(uid, "🚛 Выберите машину:", reply_markup=m)
             return
