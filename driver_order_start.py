@@ -12,7 +12,7 @@ from utils import (safe_edit_message_text, delivery_status_ru,
 from keyboards import (get_companies_keyboard, get_drivers_keyboard,
                        get_cars_keyboard, get_confirm_car_keyboard,
                        get_date_keyboard, get_trailer_keyboard,
-                       get_order_edit_keyboard,
+                       get_order_edit_keyboard, get_main_keyboard,
                        get_loading_keyboard, get_unloading_keyboard,
                        get_cargo_type_keyboard, get_cargo_subcategory_keyboard,
                        get_platform_categories_keyboard)
@@ -45,6 +45,8 @@ def handle_driver_button(message):
                                          callback_data="new_order"))
         bot.send_message(user_id, "👋 С возвращением!\n\nЧто будем делать?",
                          reply_markup=m)
+        bot.send_message(user_id, "Кнопки ролей всегда внизу 👇",
+                         reply_markup=get_main_keyboard())
     else:
         bot.send_message(user_id, "🏢 Выберите предприятие:",
                          reply_markup=get_companies_keyboard())
@@ -69,6 +71,8 @@ def handle_role_driver(call):
         safe_edit_message_text(chat_id=user_id, message_id=call.message.message_id,
                                text="👋 С возвращением!\n\nЧто будем делать?",
                                reply_markup=m)
+        bot.send_message(user_id, "Кнопки ролей всегда внизу 👇",
+                         reply_markup=get_main_keyboard())
     else:
         user_data[user_id] = {}
         safe_edit_message_text(chat_id=user_id, message_id=call.message.message_id,

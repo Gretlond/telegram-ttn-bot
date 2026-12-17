@@ -15,7 +15,7 @@ from utils import (safe_edit_message_text, strip_driver_prefix,
                    calculate_total_places_text_master,
                    calculate_vat_totals, amount_to_words_parts)
 from keyboards import (get_date_keyboard, get_trailer_keyboard,
-                       get_order_edit_keyboard,
+                       get_order_edit_keyboard, get_main_keyboard,
                        get_loading_keyboard, get_unloading_keyboard)
 from database import CARS, UNITS
 from word_filler import fill_documents
@@ -267,19 +267,22 @@ def confirm_order(call):
         if delivered_ids and not failed_ids and not save_errors:
             bot.send_message(
                 user_id,
-                f"✅ Заявка отправлена мастеру. Номер: {', '.join(map(str, delivered_ids))}")
+                f"✅ Заявка отправлена мастеру. Номер: {', '.join(map(str, delivered_ids))}",
+                reply_markup=get_main_keyboard())
         elif delivered_ids:
             bot.send_message(
                 user_id,
                 f"⚠️ Заявка сохранена. Доставлено мастеру: "
                 f"{', '.join(map(str, delivered_ids))}. "
                 f"Не доставлено: {', '.join(map(str, failed_ids)) or '—'}. "
-                "Администратор уведомлён.")
+                "Администратор уведомлён.",
+                reply_markup=get_main_keyboard())
         else:
             bot.send_message(
                 user_id,
                 f"⚠️ Заявка сохранена (№{', '.join(map(str, order_ids))}), "
-                "но отправить мастеру не удалось. Администратор уведомлён.")
+                "но отправить мастеру не удалось. Администратор уведомлён.",
+                reply_markup=get_main_keyboard())
 
         m = types.InlineKeyboardMarkup(row_width=1)
         m.add(types.InlineKeyboardButton("🗑 Отозвать", callback_data="recall_order"),
